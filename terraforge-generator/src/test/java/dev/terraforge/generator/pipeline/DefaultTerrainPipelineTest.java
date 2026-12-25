@@ -23,6 +23,18 @@ class DefaultTerrainPipelineTest {
     private static final VerticalScale SCALE = new VerticalScale(63, -64, 320, 1.0, 1.0);
 
     @Test
+    void climateSurvivesSurfaceAdjustmentsAndAgreesWithIceCover() {
+        var ocean = withWater(bathymetry(-3500), water(WaterType.OCEAN, 0, 0));
+        for (int lon = -180; lon < 180; lon++) {
+            TerrainSample sample = ocean.sampleColumn(66.5, lon);
+            assertThat(sample.climateLatitude()).isFinite();
+            assertThat(sample.biome() == ClimateBiome.FROZEN_OCEAN)
+                    .isEqualTo(sample.climateLatitude() >= 66.5);
+            assertThat(sample.withSurfaceY(50).climateLatitude()).isEqualTo(sample.climateLatitude());
+        }
+    }
+
+    @Test
     void elevationBecomesASurfaceHeightAboveSeaLevel() {
         DefaultTerrainPipeline pipeline = pipeline((lat, lon) -> 100.0);
 

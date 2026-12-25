@@ -120,7 +120,7 @@ water:
 
 biomes:
   enabled: true
-  # Dithering applied at biome borders so class edges are not pixelated. 0 disables it.
+  # Regional climate variation (0..1). 0 keeps fixed latitude and elevation thresholds.
   edge-noise: 0.35
 
 generation:

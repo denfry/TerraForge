@@ -15,6 +15,7 @@ import dev.terraforge.core.data.WaterProvider.WaterType;
  * @param waterSurfaceY   Minecraft Y of the water surface; only meaningful when water is present
  * @param landcover       raw land cover class
  * @param biome           resolved climate biome
+ * @param climateLatitude local climate in degrees, NaN for pipelines without a climate model
  * @param fromFallback    true when any input was substituted because data was missing
  */
 public record TerrainSample(
@@ -24,7 +25,18 @@ public record TerrainSample(
         int waterSurfaceY,
         LandcoverClass landcover,
         ClimateBiome biome,
-        boolean fromFallback) {
+        boolean fromFallback,
+        double climateLatitude) {
+
+    public TerrainSample(double elevationMeters, int surfaceY, WaterType waterType, int waterSurfaceY,
+                         LandcoverClass landcover, ClimateBiome biome, boolean fromFallback) {
+        this(elevationMeters, surfaceY, waterType, waterSurfaceY, landcover, biome, fromFallback, Double.NaN);
+    }
+
+    public TerrainSample withSurfaceY(int y) {
+        return new TerrainSample(elevationMeters, y, waterType, waterSurfaceY, landcover, biome,
+                fromFallback, climateLatitude);
+    }
 
     public boolean isWater() {
         return waterType.isWater();

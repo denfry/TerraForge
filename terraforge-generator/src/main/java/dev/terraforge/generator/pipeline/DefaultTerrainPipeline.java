@@ -7,7 +7,6 @@ import dev.terraforge.core.data.WaterProvider;
 import dev.terraforge.core.data.WaterProvider.WaterColumn;
 import dev.terraforge.core.data.WaterProvider.WaterType;
 import dev.terraforge.core.terrain.Antarctica;
-import dev.terraforge.core.terrain.ClimateBiome;
 import dev.terraforge.core.terrain.ClimateBiomeResolver;
 import dev.terraforge.core.terrain.TerrainSample;
 import dev.terraforge.core.terrain.VerticalScale;
@@ -135,7 +134,7 @@ public final class DefaultTerrainPipeline implements TerrainPipeline {
         }
 
         LandcoverClass cover = landcover.landcoverAt(latitude, longitude);
-        ClimateBiome biome = biomeResolver.resolve(latitude, longitude, meters, waterType, cover);
+        var climate = biomeResolver.resolveColumn(latitude, longitude, meters, waterType, cover);
 
         int surfaceY = verticalScale.toBlockY(meters);
         int waterSurfaceY = waterType.isWater()
@@ -159,7 +158,8 @@ public final class DefaultTerrainPipeline implements TerrainPipeline {
             surfaceY = Math.min(surfaceY, waterSurfaceY - floor - extra);
         }
 
-        return new TerrainSample(meters, surfaceY, waterType, waterSurfaceY, cover, biome, fallback);
+        return new TerrainSample(meters, surfaceY, waterType, waterSurfaceY, cover,
+                climate.biome(), fallback, climate.climateLatitude());
     }
 
     private int minimumDepthBlocks(WaterType type) {

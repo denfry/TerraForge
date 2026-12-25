@@ -21,20 +21,26 @@ public final class GeoNoise {
      * @param salt        separates independent uses at the same place
      */
     public static double at(double latitude, double longitude, double cellDegrees, long salt) {
-        double coarse = smooth(latitude / cellDegrees, longitude / cellDegrees, salt);
-        double fine = smooth(latitude * 3.0 / cellDegrees, longitude * 3.0 / cellDegrees, salt ^ 0x5DEECE66DL);
+        int cells = Math.max(1, (int) Math.round(360.0 / cellDegrees));
+        double coarse = band(latitude, longitude, cellDegrees, cells, salt);
+        double fine = band(latitude, longitude, cellDegrees / 3, cells * 3, salt ^ 0x5DEECE66DL);
         return (coarse * 2.0 + fine) / 3.0;
     }
 
-    private static double smooth(double u, double v, long salt) {
+    /** One octave with an integral number of cells around Earth, including the date line. */
+    static double band(double latitude, double longitude, double height, int cells, long salt) {
+        double u = latitude / height;
+        double v = longitude * (cells / 360.0);
         long u0 = (long) Math.floor(u);
         long v0 = (long) Math.floor(v);
         double fu = fade(u - u0);
         double fv = fade(v - v0);
-        double a = corner(u0, v0, salt);
-        double b = corner(u0 + 1, v0, salt);
-        double c = corner(u0, v0 + 1, salt);
-        double d = corner(u0 + 1, v0 + 1, salt);
+        long west = Math.floorMod(v0, cells);
+        long east = west + 1 == cells ? 0 : west + 1;
+        double a = corner(u0, west, salt);
+        double b = corner(u0 + 1, west, salt);
+        double c = corner(u0, east, salt);
+        double d = corner(u0 + 1, east, salt);
         double top = a + (b - a) * fu;
         double bottom = c + (d - c) * fu;
         return top + (bottom - top) * fv;

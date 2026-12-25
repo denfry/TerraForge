@@ -28,10 +28,6 @@ public final class TerraForgeBiomeProvider extends BiomeProvider {
     private final List<Biome> supported;
 
     private static final List<Double> PROBE_LATITUDES = List.of(0.0, 30.0, 45.0, 58.0, 63.0, 70.0, 80.0);
-    /** How far a column's latitude wanders before it picks a frozen, cold or warm variant, in degrees. */
-    private static final double LATITUDE_WANDER = 2.0;
-    private static final int LATITUDE_WANDER_CELL = 48;
-    private static final long LATITUDE_WANDER_SALT = 0x4C415457L;
 
     private final TerrainPipeline pipeline;
     private final BiomeMapper mapper;
@@ -52,11 +48,9 @@ public final class TerraForgeBiomeProvider extends BiomeProvider {
     public Biome getBiome(WorldInfo worldInfo, int x, int y, int z) {
         var samples = pipeline.sampleChunk(x >> 4, z >> 4);
         TerrainSample sample = samples.at(x & 15, z & 15);
-        // Variants switch at fixed parallels (snowy taiga at 60 degrees, cold ocean, lukewarm seas);
-        // without wander each switch is a straight line across a continent.
-        double wander = (dev.terraforge.generator.noise.CellNoise.smooth(x, z, LATITUDE_WANDER_CELL,
-                LATITUDE_WANDER_SALT) * 2.0 - 1.0) * LATITUDE_WANDER;
-        return mapper.toMinecraft(sample.biome(), sample.elevationMeters(), latitudeOf(samples, z & 15) + wander);
+        double latitude = Double.isFinite(sample.climateLatitude())
+                ? sample.climateLatitude() : latitudeOf(samples, z & 15);
+        return mapper.toMinecraft(sample.biome(), sample.elevationMeters(), latitude);
     }
 
     @Override
@@ -64,11 +58,7 @@ public final class TerraForgeBiomeProvider extends BiomeProvider {
         return supported;
     }
 
-    /**
-     * Latitude of a column, interpolated across the chunk's geographic bounds. The sample itself
-     * does not carry one, and latitude decides the frozen and snowy variants, so it is recovered
-     * from the bounds rather than guessed at.
-     */
+    /** Compatibility for external pipelines that supply only geographic chunk bounds. */
     private double latitudeOf(ChunkSampler.ChunkSamples samples, int localZ) {
         var bounds = samples.bounds();
         double northToSouth = (localZ + 0.5) / ChunkSampler.ChunkSamples.SIZE;

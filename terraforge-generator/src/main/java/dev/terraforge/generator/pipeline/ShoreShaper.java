@@ -75,14 +75,14 @@ final class ShoreShaper {
                                       TerrainSample sample) {
         int touching = ringMax(source, width, x, z, 1, true);
         if (touching != Integer.MIN_VALUE && sample.surfaceY() < touching) {
-            return withSurface(sample, touching); // a bank, not a hole beside the water
+            return sample.withSurfaceY(touching); // a bank, not a hole beside the water
         }
         for (int d = 1; d <= reach; d++) {
             int ring = ringMax(source, width, x, z, d, true);
             if (ring != Integer.MIN_VALUE) {
                 int ceiling = ring + d;
                 int excess = sample.surfaceY() - ceiling;
-                return excess <= 0 ? sample : withSurface(sample, ceiling + fade(excess, d, reach));
+                return excess <= 0 ? sample : sample.withSurfaceY(ceiling + fade(excess, d, reach));
             }
         }
         return sample;
@@ -98,7 +98,7 @@ final class ShoreShaper {
             if (ringMax(source, width, x, z, d, false) != Integer.MIN_VALUE) {
                 int floor = sample.waterSurfaceY() - d;
                 int excess = floor - sample.surfaceY();
-                return excess <= 0 ? sample : withSurface(sample, floor - fade(excess, d, reach));
+                return excess <= 0 ? sample : sample.withSurfaceY(floor - fade(excess, d, reach));
             }
         }
         return sample;
@@ -141,10 +141,5 @@ final class ShoreShaper {
             }
         }
         return best;
-    }
-
-    private static TerrainSample withSurface(TerrainSample sample, int surfaceY) {
-        return new TerrainSample(sample.elevationMeters(), surfaceY, sample.waterType(),
-                sample.waterSurfaceY(), sample.landcover(), sample.biome(), sample.fromFallback());
     }
 }

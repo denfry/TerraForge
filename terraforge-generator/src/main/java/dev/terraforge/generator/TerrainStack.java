@@ -76,7 +76,7 @@ public final class TerrainStack {
                 .elevation(elevation)
                 .water(water)
                 .landcover(landcover)
-                .biomeResolver(new ClimateBiomeResolver())
+                .biomeResolver(new ClimateBiomeResolver(config.biomes().edgeNoise()))
                 .verticalScale(verticalScale)
                 .fallbackElevation(config.terrain().fallbackElevation())
                 .defaultOceanDepth(config.water().defaultOceanDepth())

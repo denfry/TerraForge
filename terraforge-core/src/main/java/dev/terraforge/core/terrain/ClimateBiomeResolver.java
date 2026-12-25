@@ -6,9 +6,7 @@ import dev.terraforge.core.data.WaterProvider.WaterType;
 /**
  * Resolves a real-world biome from latitude, elevation, water and land cover.
  *
- * <p>A pure function of its inputs -- no noise, no seed, no randomness. The same point on Earth
- * always yields the same biome, which is the whole promise of the project: Bavaria is forest
- * because Bavaria <em>is</em> forest, not because a noise field said so.
+ * <p>Regional climate varies smoothly with position, independently of seed and generation order.
  *
  * <p>The model has two layers. Land cover, when the data provides it, decides <em>what grows</em>.
  * Latitude and elevation decide <em>which variety</em> of it -- the same tree cover is tropical
@@ -60,8 +58,44 @@ public final class ClimateBiomeResolver {
     private static final double TREELINE_WANDER = 250.0;
     /** How far the shelf break wanders around {@link #DEEP_OCEAN_DEPTH}, in metres. */
     private static final double SHELF_WANDER = 400.0;
-    /** How far the edge of the warm ocean wanders around the tropics, in degrees. */
-    private static final double TROPICS_WANDER = 3.0;
+    private static final double DEFAULT_EDGE_NOISE = 0.35;
+    private final double strength;
+
+    public ClimateBiomeResolver() {
+        this(DEFAULT_EDGE_NOISE);
+    }
+
+    public ClimateBiomeResolver(double edgeNoise) {
+        if (!Double.isFinite(edgeNoise) || edgeNoise < 0 || edgeNoise > 1) {
+            throw new IllegalArgumentException("biomes.edge-noise must be between 0 and 1");
+        }
+        // Preserve recognisable climate zones even at maximum strength.
+        strength = edgeNoise <= DEFAULT_EDGE_NOISE ? edgeNoise / DEFAULT_EDGE_NOISE
+                : 1 + 0.5 * (edgeNoise - DEFAULT_EDGE_NOISE) / (1 - DEFAULT_EDGE_NOISE);
+    }
+
+    /** Effective latitude in degrees for both the surface and the Minecraft biome variant. */
+    public record Resolution(ClimateBiome biome, double climateLatitude) {}
+
+    /**
+     * Broad regional shifts with progressively smaller bends along their edges. The fine
+     * octaves change slowly north to south so a trip poleward crosses coherent fronts.
+     * Fade out near the equator and poles to keep each column in its own hemisphere.
+     */
+    private double climateLatitude(double lat, double lon) {
+        if (strength == 0 || !Double.isFinite(lon)) {
+            return lat;
+        }
+        double distance = Math.min(Math.abs(lat), 90 - Math.abs(lat));
+        double taper = Math.min(1, distance / 14);
+        double drift = 4.2 * GeoNoise.band(lat, lon, 31, 13, 0x434C494DL)
+                + 2.2 * GeoNoise.band(lat, lon, 19, 41, 0x46524F4EL)
+                + 0.9 * GeoNoise.band(lat, lon, 11, 137, 0x57494E44L)
+                + 0.32 * GeoNoise.band(lat, lon, 5, 479, 0x42454E44L)
+                + 0.08 * GeoNoise.band(lat, lon, 2, 1667, 0x414952L);
+        return lat + strength * taper * drift;
+    }
+
     /** Coarse cell of the wandering, in degrees: about 30 km. */
     private static final double WANDER_CELL = 0.3;
 
@@ -86,11 +120,11 @@ public final class ClimateBiomeResolver {
     }
 
     /** A threshold's wander at this place, {@code 0} when the longitude is unknown. */
-    private static double wander(double latitude, double longitude, double amount, long salt) {
-        if (Double.isNaN(longitude)) {
+    private double wander(double latitude, double longitude, double amount, long salt) {
+        if (strength == 0 || !Double.isFinite(longitude)) {
             return 0.0;
         }
-        return GeoNoise.at(latitude, longitude, WANDER_CELL, salt) * amount;
+        return GeoNoise.at(latitude, longitude, WANDER_CELL, salt) * amount * strength;
     }
 
     /**
@@ -113,10 +147,20 @@ public final class ClimateBiomeResolver {
      */
     public ClimateBiome resolve(double latitude, double longitude, double elevationMeters,
                                 WaterType water, LandcoverClass landcover) {
-        if (water.isWater()) {
-            return resolveWater(latitude, longitude, elevationMeters, water);
-        }
-        double absLatitude = Math.abs(latitude);
+        return resolveColumn(latitude, longitude, elevationMeters, water, landcover).biome();
+    }
+
+    public Resolution resolveColumn(double latitude, double longitude, double elevationMeters,
+                                    WaterType water, LandcoverClass landcover) {
+        double climate = climateLatitude(latitude, longitude);
+        ClimateBiome biome = water.isWater()
+                ? resolveWater(latitude, longitude, Math.abs(climate), elevationMeters, water)
+                : resolveLand(latitude, longitude, Math.abs(climate), elevationMeters, landcover);
+        return new Resolution(biome, climate);
+    }
+
+    private ClimateBiome resolveLand(double latitude, double longitude, double absLatitude,
+                                    double elevationMeters, LandcoverClass landcover) {
 
         // The Antarctic ice sheet is ice sheet to the water's edge: no shore, no tundra, no rock.
         if (Antarctica.isIceSheet(latitude)) {
@@ -130,7 +174,7 @@ public final class ClimateBiomeResolver {
         if (elevationMeters <= SHORE_ELEVATION) {
             return absLatitude >= POLAR ? ClimateBiome.STONY_SHORE : ClimateBiome.BEACH;
         }
-        if (elevationMeters > snowlineMeters(latitude) + wander(latitude, longitude, SNOWLINE_WANDER, 0x534E4F57L)) {
+        if (elevationMeters > snowlineMeters(absLatitude) + wander(latitude, longitude, SNOWLINE_WANDER, 0x534E4F57L)) {
             return ClimateBiome.GLACIER;
         }
         // Beyond the polar circles there are no trees at any elevation, so the treeline says
@@ -138,7 +182,7 @@ public final class ClimateBiomeResolver {
         if (absLatitude >= POLAR) {
             return landcover == LandcoverClass.BARE_SPARSE ? ClimateBiome.BARE_ROCK : ClimateBiome.TUNDRA;
         }
-        double treeline = treelineMeters(latitude) + wander(latitude, longitude, TREELINE_WANDER, 0x54524545L);
+        double treeline = treelineMeters(absLatitude) + wander(latitude, longitude, TREELINE_WANDER, 0x54524545L);
         if (elevationMeters > treeline) {
             // Above the treeline the surface is alpine mat, then bare rock further up.
             return elevationMeters > treeline + ALPINE_BAND ? ClimateBiome.BARE_ROCK : ClimateBiome.ALPINE;
@@ -171,18 +215,19 @@ public final class ClimateBiomeResolver {
         };
     }
 
-    private ClimateBiome resolveWater(double latitude, double longitude, double elevationMeters, WaterType water) {
+    private ClimateBiome resolveWater(double latitude, double longitude, double absLatitude,
+                                     double elevationMeters, WaterType water) {
         return switch (water) {
-            case LAKE -> Math.abs(latitude) >= POLAR ? ClimateBiome.FROZEN_OCEAN : ClimateBiome.LAKE;
+            case LAKE -> absLatitude >= POLAR ? ClimateBiome.FROZEN_OCEAN : ClimateBiome.LAKE;
             case RIVER -> ClimateBiome.RIVER;
             case OCEAN -> {
-                if (Math.abs(latitude) >= POLAR) {
+                if (absLatitude >= POLAR) {
                     yield ClimateBiome.FROZEN_OCEAN;
                 }
                 if (elevationMeters < -DEEP_OCEAN_DEPTH + wander(latitude, longitude, SHELF_WANDER, 0x53484C46L)) {
                     yield ClimateBiome.DEEP_OCEAN;
                 }
-                yield Math.abs(latitude) < TROPICS + wander(latitude, longitude, TROPICS_WANDER, 0x54524F50L)
+                yield absLatitude < TROPICS
                         ? ClimateBiome.WARM_OCEAN : ClimateBiome.OCEAN;
             }
             case NONE -> throw new IllegalArgumentException("not water");

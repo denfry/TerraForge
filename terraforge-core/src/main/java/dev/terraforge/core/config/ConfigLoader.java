@@ -85,6 +85,8 @@ public final class ConfigLoader {
         require(terrain.reliefCurveMeters() >= 0.0 && Double.isFinite(terrain.reliefCurveMeters()),
                 "terrain.relief-curve-meters must not be negative (0 keeps the vertical scale linear)");
 
+        require(config.biomes() != null && config.biomes().edgeNoise() >= 0 && config.biomes().edgeNoise() <= 1,
+                "biomes.edge-noise must be between 0 and 1");
         require(config.water().minLakeDepthBlocks() >= 1 && config.water().minRiverDepthBlocks() >= 1
                         && config.water().minOceanDepthBlocks() >= 1,
                 "water.min-*-depth-blocks must be at least 1");

@@ -299,7 +299,7 @@ public record TerraForgeConfig(
         }
     }
 
-    /** @param edgeNoise strength of the dithering applied to biome borders (0 disables it) */
+    /** @param edgeNoise regional climate variation from 0 (fixed boundaries) to 1 */
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record BiomesSection(boolean enabled, double edgeNoise) {
     }

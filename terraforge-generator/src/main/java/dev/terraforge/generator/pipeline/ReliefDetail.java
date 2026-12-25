@@ -66,8 +66,7 @@ final class ReliefDetail {
                 int shifted = (int) Math.round(y + amplitude * noise(originX + x, originZ + z));
                 shifted = Math.max(minY, Math.min(maxY, shifted));
                 if (shifted != y) {
-                    grid[z * width + x] = new TerrainSample(sample.elevationMeters(), shifted, sample.waterType(),
-                            sample.waterSurfaceY(), sample.landcover(), sample.biome(), sample.fromFallback());
+                    grid[z * width + x] = sample.withSurfaceY(shifted);
                 }
             }
         }
