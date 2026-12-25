@@ -152,7 +152,11 @@ public final class ClimateBiomeResolver {
 
     public Resolution resolveColumn(double latitude, double longitude, double elevationMeters,
                                     WaterType water, LandcoverClass landcover) {
-        double climate = climateLatitude(latitude, longitude);
+        double temperature = water == WaterType.OCEAN && strength > 0 && Double.isFinite(longitude)
+                ? OceanClimate.temperature(latitude, longitude) : Double.NaN;
+        double climate = Double.isFinite(temperature)
+                ? Math.copySign(OceanClimate.equivalentLatitude(temperature), latitude)
+                : climateLatitude(latitude, longitude);
         ClimateBiome biome = water.isWater()
                 ? resolveWater(latitude, longitude, Math.abs(climate), elevationMeters, water)
                 : resolveLand(latitude, longitude, Math.abs(climate), elevationMeters, landcover);

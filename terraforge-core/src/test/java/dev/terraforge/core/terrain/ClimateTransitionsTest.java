@@ -37,6 +37,15 @@ class ClimateTransitionsTest {
     }
 
     @Test
+    void gridWrapsAndInterpolatesAtCellCentresWithoutInventingLandTemperatures() {
+        assertThat(OceanClimate.temperature(70.5, 10.5)).isCloseTo(7.5, within(0.05));
+        assertThat(OceanClimate.temperature(-77.5, -178.5)).isCloseTo(-1.423, within(0.00001));
+        assertThat(OceanClimate.temperature(-77.5, -178)).isCloseTo(-1.4195, within(0.00001));
+        assertThat(OceanClimate.temperature(40.5, -89.5)).isNaN();
+        assertThat(OceanClimate.temperature(0, -180)).isEqualTo(OceanClimate.temperature(0, 180));
+    }
+
+    @Test
     void dateLineIsContinuousForClimateAndLocalThresholds() {
         for (int lat = -89; lat <= 89; lat++) {
             assertThat(latitude(lat, -180)).isCloseTo(latitude(lat, 180), within(1e-10));
@@ -47,23 +56,35 @@ class ClimateTransitionsTest {
     }
 
     @Test
-    void oceanTemperatureChangesRegionallyWithoutReversingAlongMeridians() {
+    void atlanticInflowKeepsTheNorwegianSeaWarmerThanTheChukchiSea() {
+        // WOA23 climatology at the cell centres: 7.5 C and 0.8 C.
+        assertThat(latitude(70.5, 10.5)).isBetween(40.0, 59.99);
+        assertThat(latitude(70.5, -169.5)).isBetween(60.0, 66.49);
+        assertThat(latitude(80.5, -169.5)).isGreaterThanOrEqualTo(66.5);
+    }
+
+    @Test
+    void proceduralFallbackChangesRegionallyWithoutReversingAlongMeridians() {
         for (double boundary : new double[]{-60, -40, 40, 60}) {
             double min = 90;
             double max = -90;
             for (int lon = -180; lon < 180; lon++) {
-                double value = latitude(boundary, lon);
+                double value = fallbackLatitude(boundary, lon);
                 min = Math.min(min, value);
                 max = Math.max(max, value);
-                double last = latitude(boundary - 8, lon);
+                double last = fallbackLatitude(boundary - 8, lon);
                 for (int i = -79; i <= 80; i++) {
-                    double current = latitude(boundary + i * 0.1, lon);
+                    double current = fallbackLatitude(boundary + i * 0.1, lon);
                     assertTrue(current > last);
                     last = current;
                 }
             }
             assertThat(max - min).isGreaterThan(5);
         }
+    }
+
+    private double fallbackLatitude(double lat, double lon) {
+        return resolver.resolveColumn(lat, lon, 0, WaterType.RIVER, LandcoverClass.UNKNOWN).climateLatitude();
     }
 
     private double latitude(double lat, double lon) {
