@@ -136,7 +136,8 @@ public final class DefaultTerrainPipeline implements TerrainPipeline {
         LandcoverClass cover = landcover.landcoverAt(latitude, longitude);
         var climate = biomeResolver.resolveColumn(latitude, longitude, meters, waterType, cover);
 
-        int surfaceY = verticalScale.toBlockY(meters);
+        int surfaceY = waterType == WaterType.OCEAN && !fallback
+                ? verticalScale.oceanFloorY(meters) : verticalScale.toBlockY(meters);
         int waterSurfaceY = waterType.isWater()
                 ? verticalScale.toBlockY(waterSurfaceMeters)
                 : verticalScale.seaLevel();

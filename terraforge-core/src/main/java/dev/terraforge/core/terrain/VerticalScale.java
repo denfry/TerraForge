@@ -35,6 +35,7 @@ public final class VerticalScale {
     private final double verticalExaggeration;
     private final double metersPerBlock;
     private final double reliefCurveMeters;
+    private final double oceanMargin;
 
     /** A linear scale: every block is {@code metersPerBlock} at every altitude. */
     public VerticalScale(int seaLevel, int minY, int maxY, double verticalExaggeration, double metersPerBlock) {
@@ -67,6 +68,13 @@ public final class VerticalScale {
         this.maxY = maxY;
         this.verticalExaggeration = verticalExaggeration;
         this.metersPerBlock = metersPerBlock;
+
+        // If the abyssal plain would already be inside the bottom eight blocks, spread the
+        // compression over a wider range. Keep the top third of the water column for shelves.
+        double shortfall = minY + SOFT_CLAMP_MARGIN - rawY(-4000);
+        oceanMargin = reliefCurveMeters > 0 && shortfall > 0
+                ? Math.max(SOFT_CLAMP_MARGIN, Math.min((seaLevel - minY) * 2.0 / 3, SOFT_CLAMP_MARGIN + shortfall))
+                : SOFT_CLAMP_MARGIN;
     }
 
     public int seaLevel() {
@@ -105,7 +113,12 @@ public final class VerticalScale {
 
     /** Final block Y for an elevation, soft-clamped into the world's build limits. */
     public int toBlockY(double elevationMeters) {
-        return (int) Math.round(softClamp(rawY(elevationMeters)));
+        return (int) Math.round(softClamp(rawY(elevationMeters), SOFT_CLAMP_MARGIN));
+    }
+
+    /** Measured ocean beds only. Retain depth differences in worlds with limited space below sea level. */
+    public int oceanFloorY(double elevationMeters) {
+        return (int) Math.round(softClamp(rawY(elevationMeters), oceanMargin));
     }
 
     /** Inverse of {@link #toBlockY}; used by {@code /earth whereami} to report elevation. */
@@ -122,9 +135,9 @@ public final class VerticalScale {
         return toElevationMeters(maxY - SOFT_CLAMP_MARGIN);
     }
 
-    /** Deepest elevation in metres that keeps its true shape. Negative below sea level. */
+    /** Deepest measured ocean elevation in metres before compression. Negative below sea level. */
     public double deepestUncompressedElevation() {
-        return toElevationMeters(minY + SOFT_CLAMP_MARGIN);
+        return toElevationMeters(minY + oceanMargin);
     }
 
     /**
@@ -172,17 +185,18 @@ public final class VerticalScale {
      * Compresses out-of-range values into the margin instead of hard-clipping, so relative height
      * differences survive at the extremes.
      */
-    private double softClamp(double y) {
+    private double softClamp(double y, double lowerMargin) {
         double upperKnee = maxY - SOFT_CLAMP_MARGIN;
-        double lowerKnee = minY + SOFT_CLAMP_MARGIN;
+        double lowerKnee = minY + lowerMargin;
         // Asymptote one block inside the limits: after rounding, the result is always a buildable
         // block, never the world ceiling or the bedrock floor itself.
-        double headroom = SOFT_CLAMP_MARGIN - 1.0;
         if (y > upperKnee) {
+            double headroom = SOFT_CLAMP_MARGIN - 1.0;
             double overshoot = y - upperKnee;
             return upperKnee + headroom * (overshoot / (overshoot + headroom));
         }
         if (y < lowerKnee) {
+            double headroom = lowerMargin - 1.0;
             double undershoot = lowerKnee - y;
             return lowerKnee - headroom * (undershoot / (undershoot + headroom));
         }

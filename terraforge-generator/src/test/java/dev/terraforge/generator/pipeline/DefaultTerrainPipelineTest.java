@@ -35,6 +35,22 @@ class DefaultTerrainPipelineTest {
     }
 
     @Test
+    void measuredRidgesBasinsAndTrenchesRemainDistinctAtKilometreScale() {
+        var scale = new VerticalScale(63, 0, 256, 1, 15, 1300);
+        int previous = scale.seaLevel();
+        for (int depth : new int[]{200, 1000, 2000, 4000, 6000, 10935}) {
+            var ocean = DefaultTerrainPipeline.builder().elevation(bathymetry(-depth))
+                    .water(water(WaterType.OCEAN, 0, 0)).verticalScale(scale)
+                    .chunkSampler(DefaultTerrainPipelineTest::sampler).build();
+            TerrainSample sample = ocean.sampleColumn(0, -30);
+            assertThat(sample.elevationMeters()).isEqualTo(-depth);
+            assertThat(sample.surfaceY()).as("bed at %d m", depth).isPositive().isLessThanOrEqualTo(previous - 2);
+            if (depth == 200) assertThat(sample.surfaceY()).isEqualTo(scale.toBlockY(-depth));
+            previous = sample.surfaceY();
+        }
+    }
+
+    @Test
     void elevationBecomesASurfaceHeightAboveSeaLevel() {
         DefaultTerrainPipeline pipeline = pipeline((lat, lon) -> 100.0);
 

@@ -111,6 +111,25 @@ class VerticalScaleTest {
     }
 
     @Test
+    void oceanCompressionPreservesShelvesAndLeavesSpaciousOrLinearProfilesAlone() {
+        var compact = legacyFrameWithCurve();
+        var spacious = new VerticalScale(63, -256, 320, 1, 15, 1300);
+        var linear = defaultScale();
+        double knee = compact.deepestUncompressedElevation();
+        assertThat(compact.oceanFloorY(knee)).isEqualTo(compact.toBlockY(knee));
+        assertThat(compact.oceanFloorY(knee - 300)).isGreaterThan(compact.toBlockY(knee - 300));
+        int previous = compact.seaLevel();
+        for (int depth = 0; depth <= 11000; depth += 10) {
+            int bed = compact.oceanFloorY(-depth);
+            assertThat(bed).isBetween(compact.minY() + 1, previous);
+            if (depth <= 300) assertThat(bed).isEqualTo(compact.toBlockY(-depth));
+            assertThat(spacious.oceanFloorY(-depth)).isEqualTo(spacious.toBlockY(-depth));
+            assertThat(linear.oceanFloorY(-depth)).isEqualTo(linear.toBlockY(-depth));
+            previous = bed;
+        }
+    }
+
+    @Test
     void zeroReliefCurveIsTheLinearScale() {
         VerticalScale curved = new VerticalScale(63, -64, 320, 1.0, 1.0, 0.0);
         VerticalScale linear = defaultScale();
